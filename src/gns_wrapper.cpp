@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <cstdio>
@@ -136,15 +138,20 @@ GNS_EXPORT uint32_t GNS_CALL GNS_Recieve(uint8_t* transportBuffer, int32_t* resu
 }
 
 GNS_EXPORT int32_t GNS_CALL GNS_ConnectionEvents(uint32_t* eventBuffer, int32_t maxEventSize) {
-    (void)maxEventSize;
+    if (g_pInterface == nullptr || eventBuffer == nullptr || maxEventSize <= 0) {
+        return 0;
+    }
+
     g_pInterface->RunCallbacks();
 
-    int32_t count = 0;
-    for (uint32_t value : g_connectionEvents) {
-        eventBuffer[count++] = value;
-    }
-    g_connectionEvents.clear();
-    return count / 2;
+    // Every event is two values (type, connection handle) and the caller's buffer holds maxEventSize events.
+    // Anything that does not fit stays queued for the next call.
+    const std::size_t queued = g_connectionEvents.size() / 2;
+    const std::size_t count = std::min(queued, static_cast<std::size_t>(maxEventSize));
+    std::memcpy(eventBuffer, g_connectionEvents.data(), count * 2 * sizeof(uint32_t));
+    g_connectionEvents.erase(g_connectionEvents.begin(),
+                             g_connectionEvents.begin() + static_cast<std::ptrdiff_t>(count * 2));
+    return static_cast<int32_t>(count);
 }
 
 GNS_EXPORT uint32_t GNS_CALL GNS_ListenIPPort(const char* addrStr) {
