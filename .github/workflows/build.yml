@@ -84,12 +84,15 @@ jobs:
           - arch_label: x64
             vcpkg_triplet: x64-linux
             cross_packages: ""
+            cross_args: ""
           - arch_label: arm64
             vcpkg_triplet: arm64-linux
             cross_packages: gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
+            cross_args: -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64 -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc -DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++
           - arch_label: arm
             vcpkg_triplet: arm-linux
             cross_packages: gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf
+            cross_args: -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=arm -DCMAKE_C_COMPILER=arm-linux-gnueabihf-gcc -DCMAKE_CXX_COMPILER=arm-linux-gnueabihf-g++
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -117,7 +120,8 @@ jobs:
           cmake -B build-linux-${{ matrix.arch_label }} -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT_DIR/scripts/buildsystems/vcpkg.cmake" \
-            -DVCPKG_TARGET_TRIPLET=${{ matrix.vcpkg_triplet }}
+            -DVCPKG_TARGET_TRIPLET=${{ matrix.vcpkg_triplet }} \
+            ${{ matrix.cross_args }}
 
       - name: Build Release (Linux ${{ matrix.arch_label }})
         run: |
