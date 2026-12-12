@@ -75,8 +75,21 @@ jobs:
           path: dist/${{ matrix.arch_label }}/*
 
   build-linux:
-    name: Build Linux x64 (OpenSSL 3)
+    name: Build Linux ${{ matrix.arch_label }} (OpenSSL 3)
     runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch_label: x64
+            vcpkg_triplet: x64-linux
+            cross_packages: ""
+          - arch_label: arm64
+            vcpkg_triplet: arm64-linux
+            cross_packages: gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
+          - arch_label: arm
+            vcpkg_triplet: arm-linux
+            cross_packages: gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -84,47 +97,48 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build pkg-config zip unzip tar curl
+          sudo apt-get install -y ninja-build pkg-config zip unzip tar curl ${{ matrix.cross_packages }}
 
       - name: Cache vcpkg binary cache
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/vcpkg_cache
-          key: vcpkg-Linux-x64-linux-${{ hashFiles('vcpkg.json') }}
+          key: vcpkg-Linux-${{ matrix.vcpkg_triplet }}-${{ hashFiles('vcpkg.json') }}
           restore-keys: |
-            vcpkg-Linux-x64-linux-
+            vcpkg-Linux-${{ matrix.vcpkg_triplet }}-
 
-      - name: Configure CMake (Linux x64)
+      - name: Configure CMake (Linux ${{ matrix.arch_label }})
         env:
           VCPKG_BINARY_SOURCES: "clear;files,${{ github.workspace }}/vcpkg_cache,readwrite"
         run: |
           mkdir -p "${{ github.workspace }}/vcpkg_cache"
           VCPKG_ROOT_DIR="${VCPKG_INSTALLATION_ROOT:-${VCPKG_ROOT:-/usr/local/share/vcpkg}}"
           echo "Using vcpkg at: $VCPKG_ROOT_DIR"
-          cmake -B build-linux-x64 -G Ninja \
+          cmake -B build-linux-${{ matrix.arch_label }} -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT_DIR/scripts/buildsystems/vcpkg.cmake" \
-            -DVCPKG_TARGET_TRIPLET=x64-linux
+            -DVCPKG_TARGET_TRIPLET=${{ matrix.vcpkg_triplet }}
 
-      - name: Build Release (Linux x64)
+      - name: Build Release (Linux ${{ matrix.arch_label }})
         run: |
-          cmake --build build-linux-x64 --parallel
+          cmake --build build-linux-${{ matrix.arch_label }} --parallel
 
-      - name: Package shared library (Linux x64)
+      - name: Package shared library (Linux ${{ matrix.arch_label }})
         run: |
-          mkdir -p dist/linux-x64
-          cp build-linux-x64/libGNS_Wrapper.so dist/linux-x64/
-          if [ -d build-linux-x64/vcpkg_installed/x64-linux/lib ]; then
-            find build-linux-x64/vcpkg_installed/x64-linux/lib -maxdepth 1 -name '*.so*' -exec cp -P {} dist/linux-x64/ \;
+          mkdir -p dist/linux-${{ matrix.arch_label }}
+          cp build-linux-${{ matrix.arch_label }}/libGNS_Wrapper.so dist/linux-${{ matrix.arch_label }}/
+          if [ -d build-linux-${{ matrix.arch_label }}/vcpkg_installed/${{ matrix.vcpkg_triplet }}/lib ]; then
+            find build-linux-${{ matrix.arch_label }}/vcpkg_installed/${{ matrix.vcpkg_triplet }}/lib -maxdepth 1 -name '*.so*' -exec cp -P {} dist/linux-${{ matrix.arch_label }}/ \;
           fi
-          ls -lh dist/linux-x64
-          ldd dist/linux-x64/libGNS_Wrapper.so
+          ls -lh dist/linux-${{ matrix.arch_label }}
+          file dist/linux-${{ matrix.arch_label }}/libGNS_Wrapper.so
+          readelf -d dist/linux-${{ matrix.arch_label }}/libGNS_Wrapper.so | grep NEEDED
 
-      - name: Upload Artifact (Linux x64)
+      - name: Upload Artifact (Linux ${{ matrix.arch_label }})
         uses: actions/upload-artifact@v4
         with:
-          name: Relogic-GNS-Wrapper-linux-x64
-          path: dist/linux-x64/*
+          name: Relogic-GNS-Wrapper-linux-${{ matrix.arch_label }}
+          path: dist/linux-${{ matrix.arch_label }}/*
 
   release:
     name: Publish GitHub Release
@@ -150,11 +164,25 @@ jobs:
           name: Relogic-GNS-Wrapper-linux-x64
           path: release/linux-x64
 
+      - name: Download Linux arm64 artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: Relogic-GNS-Wrapper-linux-arm64
+          path: release/linux-arm64
+
+      - name: Download Linux arm artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: Relogic-GNS-Wrapper-linux-arm
+          path: release/linux-arm
+
       - name: Package release archives
         run: |
           (cd release/win-x64 && zip -r ../../Relogic-GNS-Wrapper-win-x64.zip .)
           (cd release/win-x86 && zip -r ../../Relogic-GNS-Wrapper-win-x86.zip .)
           (cd release/linux-x64 && tar -czf ../../Relogic-GNS-Wrapper-linux-x64.tar.gz .)
+          (cd release/linux-arm64 && tar -czf ../../Relogic-GNS-Wrapper-linux-arm64.tar.gz .)
+          (cd release/linux-arm && tar -czf ../../Relogic-GNS-Wrapper-linux-arm.tar.gz .)
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
@@ -163,3 +191,5 @@ jobs:
             Relogic-GNS-Wrapper-win-x64.zip
             Relogic-GNS-Wrapper-win-x86.zip
             Relogic-GNS-Wrapper-linux-x64.tar.gz
+            Relogic-GNS-Wrapper-linux-arm64.tar.gz
+            Relogic-GNS-Wrapper-linux-arm.tar.gz
